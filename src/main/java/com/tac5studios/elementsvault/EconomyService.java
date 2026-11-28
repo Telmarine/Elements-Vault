@@ -11,10 +11,10 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Everything other mods can do with money. Get it from {@link EconomyAPI#get()}.
- *
+ * <p>
  * Call the sync methods on the server thread. For offline players, or currencies marked
  * {@link Capability#ASYNC_ONLY}, use the async versions.
- *
+ * <p>
  * Rule: only currencies that come with a mod are currencies. Vanilla items count only after
  * the server owner lists them in currency_values.toml and an admin confirms.
  */
@@ -64,6 +64,61 @@ public interface EconomyService {
 
     /** Moves money from one player to another. All or nothing. */
     Result transfer(UUID from, UUID to, Money money, Cause cause);
+
+    // ---------- named accounts (team banks, shared accounts) ----------
+
+    /**
+     * True when this currency can hold named accounts (see {@link Account}).
+     * When false, every account call below fails with {@link Result.Reason#NOT_SUPPORTED},
+     * except calls on a player's default account, which go to the normal player methods.
+     */
+    default boolean supportsAccounts(Currency currency) {
+        return false;
+    }
+
+    /** True when the account exists. A player's default account always exists. */
+    default boolean hasAccount(Account account) {
+        return account.isDefault();
+    }
+
+    /** Makes an empty named account. Fails when it already exists. */
+    default Result createAccount(Account account, Cause cause) {
+        return Result.fail(Result.Reason.NOT_SUPPORTED, account.currency().zero());
+    }
+
+    /**
+     * Removes an empty named account. Fails when the balance isn't zero, so the caller
+     * has to pay the money out first.
+     */
+    default Result deleteAccount(Account account, Cause cause) {
+        return Result.fail(Result.Reason.NOT_SUPPORTED, account.currency().zero());
+    }
+
+    /** Named accounts owned by this owner (a player, a team, a business) in this currency. */
+    default List<Account> accounts(UUID owner, Currency currency) {
+        return List.of(Account.of(owner, currency));
+    }
+
+    /** The account's balance. Zero when it doesn't exist. */
+    default Money balance(Account account) {
+        return account.isDefault() ? balance(account.owner(), account.currency()) : account.currency().zero();
+    }
+
+    default Result withdraw(Account account, Money money, Cause cause) {
+        return account.isDefault() ? withdraw(account.owner(), money, cause)
+                : Result.fail(Result.Reason.NOT_SUPPORTED, money);
+    }
+
+    default Result deposit(Account account, Money money, Cause cause) {
+        return account.isDefault() ? deposit(account.owner(), money, cause)
+                : Result.fail(Result.Reason.NOT_SUPPORTED, money);
+    }
+
+    /** Moves money from one account to another. All or nothing. */
+    default Result transfer(Account from, Account to, Money money, Cause cause) {
+        if (from.isDefault() && to.isDefault()) return transfer(from.owner(), to.owner(), money, cause);
+        return Result.fail(Result.Reason.NOT_SUPPORTED, money);
+    }
 
     // ---------- converting ----------
 
