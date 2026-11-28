@@ -36,7 +36,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly "curse.maven:elements-vault-1730724:9859617"
+    compileOnly "curse.maven:elements-vault-1730724:9860520"
 }
 ```
 
