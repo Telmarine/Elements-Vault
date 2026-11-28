@@ -1,0 +1,1 @@
+# 26.2 renames, applied after ../common11/renames.txt (regex => replacement).

@@ -1,0 +1,68 @@
+// Builds the jars for Minecraft 1.21.3 and up. The 1.21.1 jar is built by the main project.
+// The 26.x jars need JDK 25.
+// Mod info (mod_version and the rest) comes from the main gradle.properties.
+plugins {
+    id 'base'
+    id 'maven-publish'
+}
+
+def mod = new Properties()
+file('../gradle.properties').withInputStream { mod.load(it) }
+
+// name: the Minecraft part of the file name, code: the project that compiles the code for that version
+def versionJar = { String taskName, String name, String mcRange, String neoRange, String code ->
+    def props = [
+            loader_version_range: mod.loader_version_range,
+            mod_id: mod.mod_id, mod_name: mod.mod_name, mod_license: mod.mod_license,
+            mod_version: mod.mod_version, mod_authors: mod.mod_authors, mod_description: mod.mod_description,
+            minecraft_version_range: mcRange,
+            neo_version_range: neoRange,
+    ]
+    def jar = tasks.register(taskName, Jar) {
+        group = 'build'
+        description = "Builds the ${name} jar."
+        dependsOn ":${code}:classes"
+        archiveFileName = "${mod.mod_id}-${mod.mod_version}-${name}.jar"
+        destinationDirectory = file('../build/libs')
+        from "${code}/build/classes/java/main"
+        from('common/src/main/resources') { exclude 'META-INF/neoforge.mods.toml' }
+        from('common/src/main/resources/META-INF/neoforge.mods.toml') {
+            into 'META-INF'
+            expand(props)
+        }
+        inputs.properties props
+        manifest { attributes('Implementation-Title': mod.mod_name, 'Implementation-Version': mod.mod_version) }
+    }
+    // Sources for that version (with its renames applied), so other mods' builds show the right names
+    def sources = tasks.register("${taskName}Sources", Jar) {
+        group = 'build'
+        description = "Builds the ${name} sources jar."
+        dependsOn ":${code}:classes"
+        archiveFileName = "${mod.mod_id}-${mod.mod_version}-${name}-sources.jar"
+        destinationDirectory = file('../build/libs')
+        from(code == 'common' ? 'common/src/main/java' : "${code}/build/generated/java")
+    }
+    tasks.named('assemble') { dependsOn jar, sources }
+
+    // gradlew -p versions publishToMavenLocal puts every version in Maven Local as
+    // com.tac5studios:elements_vault:<mod_version>-<name>, for the other mods' version builds.
+    publishing.publications.register("vault_${taskName}", MavenPublication) {
+        groupId = mod.mod_group
+        artifactId = mod.mod_id
+        version = "${mod.mod_version}-${name}"
+        artifact(jar)
+        artifact(sources) { classifier = 'sources' }
+    }
+}
+
+publishing {
+    repositories {
+        mavenLocal()
+    }
+}
+
+versionJar('jar1_21_3_10', '1.21.3-10', '[1.21.3,1.21.10]', '[21.3.0-beta,21.11)', 'common')
+versionJar('jar1_21_11', '1.21.11', '[1.21.11]', '[21.11.0,21.12)', 'common11')
+versionJar('jar26_1', '26.1', '[26.1,26.2)', '[26.1.0,26.2)', 'mc26_1')
+versionJar('jar26_2', '26.2', '[26.2,26.3)', '[26.2.0,26.3)', 'mc26_2')
+versionJar('jar26_3', '26.3', '[26.3,26.4)', '[26.3.0,26.4)', 'mc26_3')
